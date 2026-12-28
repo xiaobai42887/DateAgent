@@ -45,6 +45,12 @@ public class AgentMemory {
 	@Builder.Default
 	private Double importance = 1.0;
 
+	@Builder.Default
+	private Integer vectorSyncStatus = 0;
+
+	@Builder.Default
+	private Integer vectorSyncRetryCount = 0;
+
 	private LocalDateTime lastAccessedAt;
 
 	private LocalDateTime createTime;

@@ -30,11 +30,29 @@ import java.util.List;
 public interface AgentMemoryMapper {
 
 	@Insert("""
-			INSERT INTO agent_memory (agent_id, thread_id, memory_text, memory_type, importance, create_time)
-			VALUES (#{agentId}, #{threadId}, #{memoryText}, #{memoryType}, #{importance}, NOW())
+			INSERT INTO agent_memory (agent_id, thread_id, memory_text, memory_type, importance,
+			vector_sync_status, vector_sync_retry_count, create_time)
+			VALUES (#{agentId}, #{threadId}, #{memoryText}, #{memoryType}, #{importance},
+			#{vectorSyncStatus}, #{vectorSyncRetryCount}, NOW())
 			""")
 	@Options(useGeneratedKeys = true, keyProperty = "id", keyColumn = "id")
 	int insert(AgentMemory memory);
+
+	@Update("""
+			UPDATE agent_memory
+			SET vector_sync_status = #{status}, vector_sync_retry_count = #{retryCount}
+			WHERE id = #{id}
+			""")
+	int updateVectorSyncState(@Param("id") Long id, @Param("status") Integer status,
+			@Param("retryCount") Integer retryCount);
+
+	@Select("""
+			SELECT * FROM agent_memory
+			WHERE vector_sync_status = 0 AND vector_sync_retry_count < #{maxRetry}
+			ORDER BY id ASC
+			LIMIT #{limit}
+			""")
+	List<AgentMemory> selectPendingVectorSync(@Param("maxRetry") int maxRetry, @Param("limit") int limit);
 
 	@Select("""
 			SELECT * FROM agent_memory

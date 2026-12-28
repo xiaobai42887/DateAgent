@@ -60,6 +60,18 @@ public class MemoryServiceImpl implements MemoryService {
 
 	private static final double DEDUP_THRESHOLD = 0.85;
 
+	private static final int SYNC_STATUS_PENDING = 0;
+
+	private static final int SYNC_STATUS_SYNCED = 1;
+
+	private static final int SYNC_STATUS_FAILED = 2;
+
+	private static final int MAX_VECTOR_SYNC_RETRY = 3;
+
+	private static final int VECTOR_SYNC_BATCH_SIZE = 20;
+
+	private static final String MEMORY_ID_METADATA = "memoryId";
+
 	private final JsonParseUtil jsonParseUtil;
 
 	public MemoryServiceImpl(LlmService llmService, VectorStore vectorStore, AgentMemoryMapper agentMemoryMapper,
@@ -161,15 +173,68 @@ public class MemoryServiceImpl implements MemoryService {
 				.memoryText(dto.getFact())
 				.memoryType(dto.getType())
 				.importance(dto.getImportance())
+				.vectorSyncStatus(SYNC_STATUS_PENDING)
+				.vectorSyncRetryCount(0)
 				.build();
 		agentMemoryMapper.insert(memory);
 		log.info("Inserted to MySQL, id={}, type={}, text={}", memory.getId(), dto.getType(), dto.getFact());
+		syncMemoryToVector(memory);
+	}
 
-		Map<String, Object> metadata = new HashMap<>();
-		metadata.put(Constant.AGENT_ID, agentId);
-		metadata.put(DocumentMetadataConstant.VECTOR_TYPE, DocumentMetadataConstant.MEMORY);
-		vectorStore.add(List.of(new Document(dto.getFact(), metadata)));
-		log.info("Added to vector store, agent={}, text={}", agentId, dto.getFact());
+	// 同步一条记忆到向量库：文档 ID 由 MySQL 主键生成，重试时覆盖写保证幂等；
+	// 失败只更新同步状态并返回，不抛异常阻塞其他记忆和主流程
+	private boolean syncMemoryToVector(AgentMemory memory) {
+		try {
+			Map<String, Object> metadata = new HashMap<>();
+			metadata.put(Constant.AGENT_ID, String.valueOf(memory.getAgentId()));
+			metadata.put(DocumentMetadataConstant.VECTOR_TYPE, DocumentMetadataConstant.MEMORY);
+			metadata.put(MEMORY_ID_METADATA, String.valueOf(memory.getId()));
+			Document document = new Document(buildVectorDocumentId(memory.getId()), memory.getMemoryText(), metadata);
+			vectorStore.add(List.of(document));
+		}
+		catch (Exception e) {
+			markVectorSyncFailure(memory, e);
+			return false;
+		}
+		int retryCount = memory.getVectorSyncRetryCount() == null ? 0 : memory.getVectorSyncRetryCount();
+		try {
+			agentMemoryMapper.updateVectorSyncState(memory.getId(), SYNC_STATUS_SYNCED, retryCount);
+			log.info("Synced memory to vector store, id={}, agent={}", memory.getId(), memory.getAgentId());
+		}
+		catch (Exception e) {
+			// 向量已写入但状态没更新：记录保持待同步，下次补偿会用同一文档 ID 幂等重写
+			log.warn("Vector synced but failed to update sync state, id={}", memory.getId(), e);
+		}
+		return true;
+	}
+
+	private void markVectorSyncFailure(AgentMemory memory, Exception cause) {
+		int retryCount = (memory.getVectorSyncRetryCount() == null ? 0 : memory.getVectorSyncRetryCount()) + 1;
+		int status = retryCount >= MAX_VECTOR_SYNC_RETRY ? SYNC_STATUS_FAILED : SYNC_STATUS_PENDING;
+		try {
+			agentMemoryMapper.updateVectorSyncState(memory.getId(), status, retryCount);
+		}
+		catch (Exception e) {
+			log.warn("Failed to update vector sync state, id={}", memory.getId(), e);
+		}
+		log.warn("Vector sync failed, id={}, retryCount={}, status={}", memory.getId(), retryCount, status, cause);
+	}
+
+	private String buildVectorDocumentId(Long memoryId) {
+		return "agent_memory_" + memoryId;
+	}
+
+	@Override
+	public void retryPendingVectorSync() {
+		List<AgentMemory> pendingMemories = agentMemoryMapper.selectPendingVectorSync(MAX_VECTOR_SYNC_RETRY,
+				VECTOR_SYNC_BATCH_SIZE);
+		if (pendingMemories == null || pendingMemories.isEmpty()) {
+			return;
+		}
+		log.info("Retrying vector sync for {} pending memories", pendingMemories.size());
+		for (AgentMemory memory : pendingMemories) {
+			syncMemoryToVector(memory);
+		}
 	}
 //存进向量库的过滤条件
 	@Override

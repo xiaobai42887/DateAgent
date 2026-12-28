@@ -46,4 +46,9 @@ public interface MemoryService {
 	 */
 	String formatForPrompt(List<Document> memories);
 
+	/**
+	 * 补偿同步：把 MySQL 中待同步状态的记忆重试写入向量库
+	 */
+	void retryPendingVectorSync();
+
 }

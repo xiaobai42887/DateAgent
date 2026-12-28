@@ -213,6 +213,8 @@ CREATE TABLE IF NOT EXISTS agent_memory (
   memory_text TEXT NOT NULL COMMENT '记忆内容（抽取后的事实）',
   memory_type VARCHAR(50) DEFAULT 'fact' COMMENT '记忆类型：fact-事实，preference-偏好，conclusion-结论',
   importance DOUBLE DEFAULT 1.0 COMMENT '重要度，用于排序与衰减',
+  vector_sync_status TINYINT NOT NULL DEFAULT 0 COMMENT '向量同步状态：0-待同步，1-已同步，2-失败(超过重试上限)',
+  vector_sync_retry_count INT NOT NULL DEFAULT 0 COMMENT '向量同步已尝试重试次数',
   last_accessed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '最近被检索到的时间',
   create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
