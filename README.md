@@ -4,6 +4,12 @@
 
 原项目是一套基于 **Spring AI Alibaba Graph** 的企业级智能数据分析 Agent（Text-to-SQL + Python 深度分析 + 报告生成 + MCP）。本仓库在其工作流之上，重点补齐了检索质量、长期记忆、评测闭环和更轻量的 ReAct 推理链路。
 
+## 架构图
+
+![DataAgent 架构图](docs/DateAgent架构图自绘.png)
+
+> 可编辑源文件：[`docs/DateAgent架构图自绘.drawio`](docs/DateAgent架构图自绘.drawio)
+
 ## 二次开发内容
 
 ### 1. ES 混合检索（BM25 + 向量 + RRF + Rerank）
