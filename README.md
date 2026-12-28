@@ -1,3 +1,5 @@
+> 本仓库为个人对 Spring AI Alibaba 官方项目 DataAgent 的二次开发版本（Apache 2.0）。在原工作流基础上增加了：ES 混合检索（BM25 + 向量 + RRF + Rerank）、仿 Mem0 跨会话记忆、父子分块与评测脚本（`eval/`）、自建 ReAct 循环图（`ReactLoopServiceImpl`）等能力。
+
 <div align="center">
   <p>中文 | <a href="./README-en.md">English</a></p>
   <h1>Spring AI Alibaba DataAgent</h1>
