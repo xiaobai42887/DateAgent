@@ -1,0 +1,14 @@
+# 评估专用 profile（配合 h2 使用：-Dspring-boot.run.profiles=h2,eval）
+# 把向量库切回内存 SimpleVectorStore，因为 eval/tools 直接读 vectorstore.json，
+# 换成 ES 后不再落盘会断掉整个评估工具链。
+spring:
+  ai:
+    vectorstore:
+      type: simple
+    alibaba:
+      data-agent:
+        vector-store:
+          enable-hybrid-search: false
+          elasticsearch-min-score: 0.5
+        rerank:
+          enabled: false
