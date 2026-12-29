@@ -64,6 +64,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.netty.http.client.HttpClient;
 
@@ -395,6 +396,21 @@ public class DataAgentConfiguration implements DisposableBean {
 				new LinkedBlockingQueue<>(500), threadFactory, new ThreadPoolExecutor.CallerRunsPolicy());
 
 		return dbOperationExecutor;
+	}
+
+	@Bean(name = "memoryExtractionExecutor")
+	public ThreadPoolTaskExecutor memoryExtractionExecutor() {
+		ThreadPoolTaskExecutor memoryExecutor = new ThreadPoolTaskExecutor();
+		memoryExecutor.setCorePoolSize(2);
+		memoryExecutor.setMaxPoolSize(4);
+		memoryExecutor.setQueueCapacity(100);
+		memoryExecutor.setKeepAliveSeconds(60);
+		memoryExecutor.setThreadNamePrefix("memory-extraction-");
+		memoryExecutor
+			.setRejectedExecutionHandler((runnable, pool) -> log.warn("Memory extraction queue is full, dropping task"));
+		memoryExecutor.setWaitForTasksToCompleteOnShutdown(true);
+		memoryExecutor.setAwaitTerminationSeconds(10);
+		return memoryExecutor;
 	}
 
 	@Override

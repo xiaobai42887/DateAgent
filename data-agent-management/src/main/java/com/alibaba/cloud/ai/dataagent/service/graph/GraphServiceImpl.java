@@ -42,6 +42,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 
 import static com.alibaba.cloud.ai.dataagent.constant.Constant.*;
@@ -62,13 +63,18 @@ public class GraphServiceImpl implements GraphService {
 
 	private final MemoryService memoryService;
 
+	private final Executor memoryExtractionExecutor;
+
 	//构造方法：初始化依赖，把 AI 工作流编译成可执行程序，并设置「人工反馈节点前暂停」；
-	public GraphServiceImpl(@Qualifier("nl2sqlGraph") StateGraph stateGraph, ExecutorService executorService,
+	public GraphServiceImpl(@Qualifier("nl2sqlGraph") StateGraph stateGraph,
+			@Qualifier("dbOperationExecutor") ExecutorService executorService,
+			@Qualifier("memoryExtractionExecutor") Executor memoryExtractionExecutor,
 			MultiTurnContextManager multiTurnContextManager, LangfuseService langfuseReporter,
 			MemoryService memoryService)
 			throws GraphStateException {
 		this.compiledGraph = stateGraph.compile(CompileConfig.builder().interruptBefore(HUMAN_FEEDBACK_NODE).build());
 		this.executor = executorService;
+		this.memoryExtractionExecutor = memoryExtractionExecutor;
 		this.multiTurnContextManager = multiTurnContextManager;
 		this.langfuseReporter = langfuseReporter;
 		this.memoryService = memoryService;
@@ -270,11 +276,10 @@ public class GraphServiceImpl implements GraphService {
 		multiTurnContextManager.finishTurn(threadId);
 		StreamContext context = streamContextMap.remove(threadId);
 		if (context != null && !context.isCleaned()) {
-			// 抽取并持久化长期记忆（问题 + 最终回答 → 抽取 → MySQL + 向量库）
-			memoryService.extractAndStore(threadId, agentId, query, context.getCollectedOutput());
+			String finalOutput = context.getCollectedOutput();
 			// 结束 Langfuse span（成功）
 			if (context.getSpan() != null) {
-				langfuseReporter.endSpanSuccess(context.getSpan(), threadId, context.getCollectedOutput());
+				langfuseReporter.endSpanSuccess(context.getSpan(), threadId, finalOutput);
 			}
 			if (context.getSink() != null && context.getSink().currentSubscriberCount() > 0) {
 				context.getSink()
@@ -284,6 +289,26 @@ public class GraphServiceImpl implements GraphService {
 				context.getSink().tryEmitComplete();
 			}
 			context.cleanup();
+			// 先发完成事件，再异步抽取长期记忆，避免记忆抽取的 LLM 耗时拖慢主流程
+			submitMemoryExtraction(threadId, agentId, query, finalOutput);
+		}
+	}
+
+	private void submitMemoryExtraction(String threadId, String agentId, String query, String finalOutput) {
+		if (!StringUtils.hasText(query) || !StringUtils.hasText(finalOutput)) {
+			return;
+		}
+		try {
+			CompletableFuture.runAsync(() -> memoryService.extractAndStore(threadId, agentId, query, finalOutput),
+					memoryExtractionExecutor)
+				.exceptionally(ex -> {
+					log.warn("Async memory extraction failed, threadId={}", threadId, ex);
+					return null;
+				});
+		}
+		catch (Exception e) {
+			// 线程池已满被拒绝等情况直接放弃本轮记忆抽取，不影响主流程
+			log.warn("Failed to submit memory extraction task, threadId={}", threadId, e);
 		}
 	}
 
