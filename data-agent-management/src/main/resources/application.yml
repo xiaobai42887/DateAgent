@@ -50,6 +50,15 @@ spring:
           # <=0 表示沿用请求的 topK
           top-n: 0
           max-candidates: 20
+        mcp-auth:
+          # 生产环境开启后，MCP 请求必须携带 Authorization: Bearer <key> 或 X-API-Key
+          enabled: ${DATA_AGENT_MCP_AUTH_ENABLED:false}
+          api-key: ${DATA_AGENT_MCP_API_KEY:}
+          path-prefixes:
+            - /mcp
+            - /sse
+          max-retries: 1
+          retry-backoff-millis: 200
         llm-service-type: stream
         code-executor:
           # 运行Python代码的环境（生产环境建议使用docker，不建议使用local）
