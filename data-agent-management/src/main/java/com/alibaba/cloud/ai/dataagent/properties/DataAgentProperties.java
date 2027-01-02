@@ -21,6 +21,9 @@ import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Getter
 @Setter
 @ConfigurationProperties(prefix = Constant.PROJECT_PROPERTIES_PREFIX)
@@ -89,6 +92,24 @@ public class DataAgentProperties {
 	 * 执行SQL结果图表化超时时间，默认3000ms
 	 */
 	private Long enrichSqlResultTimeout = 3000L;
+
+	private McpAuth mcpAuth = new McpAuth();
+
+	@Getter
+	@Setter
+	public static class McpAuth {
+
+		private boolean enabled = false;
+
+		private String apiKey = "";
+
+		private List<String> pathPrefixes = new ArrayList<>(List.of("/mcp", "/sse"));
+
+		private int maxRetries = 1;
+
+		private long retryBackoffMillis = 200L;
+
+	}
 
 	@Getter
 	@Setter

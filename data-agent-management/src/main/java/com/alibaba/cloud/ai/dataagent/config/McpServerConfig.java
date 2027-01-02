@@ -16,6 +16,7 @@
 package com.alibaba.cloud.ai.dataagent.config;
 
 import com.alibaba.cloud.ai.dataagent.annotation.McpServerTool;
+import com.alibaba.cloud.ai.dataagent.properties.DataAgentProperties;
 import com.alibaba.cloud.ai.dataagent.service.mcp.McpServerService;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.method.MethodToolCallbackProvider;
@@ -25,6 +26,11 @@ import org.springframework.context.annotation.Configuration;
 // TODO 2025/12/08 合并包后移动到DataAgentConfiguration  中
 @Configuration
 public class McpServerConfig {
+
+	@Bean
+	public McpApiKeyAuthenticationManager mcpApiKeyAuthenticationManager(DataAgentProperties properties) {
+		return new McpApiKeyAuthenticationManager(properties.getMcpAuth());
+	}
 
 	// McpServerTool自定义注解 是为了解决如下场景：
 	// ChatClient初始化依赖 chatModel，而如dashscopeChatModel等通过starter装配的ChatModel初始化会
